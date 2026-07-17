@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package rag.chat.v1;
+
+import "common/v1/common.proto";
+
+option java_multiple_files = true;
+option java_package = "com.rag.proto.chat.v1";
+option java_outer_classname = "ChatProto";
+
+// 聊天请求（与 ChatRequest / Python main.py 入参对齐）
+message ChatRequest {
+  string message = 1;
+  string knowledge_base_id = 2;        // 可空；空字符串表示未指定
+  string conversation_id = 3;          // 可空；空字符串表示未指定
+  string agent_type = 4;               // 可选：前端提示（一般不传）
+}
+
+// ChatEvent 是 server-streaming 的核心消息。
+// 内部用 oneof 表达原 SSE 10+ 种事件类型，事件名沿用前端现有字符串。
+// 字段名 snake_case，对应 SSE data JSON 的 {type, content, ...}。
+message ChatEvent {
+  // 事件类型标识，与 oneof 语义等价，便于客户端按字符串过滤。
+  // 取值："text" | "thinking" | "tool_call" | "tool_result" |
+  //       "observation" | "evaluation" | "sources" | "agent" |
+  //       "conversation_id" | "done" | "error"
+  string event_type = 1;
+
+  // 兼容旧 content 字段（text/thinking/observation/evaluation/agent/conversation_id/error 共用）
+  string content = 2;
+
+  // 额外信息（tool_call 的 args、sources 的源列表等）
+  string extra_json = 3;               // JSON 字符串，与 main.py:228-241 / 290-296 行为一致
+
+  oneof payload {
+    ToolCall tool_call = 10;
+    ToolResult tool_result = 11;
+    SourcesPayload sources = 12;
+    Done done = 13;
+  }
+}
+
+message ToolCall {
+  string tool = 1;                // 工具名
+  string args_json = 2;           // 参数 JSON 字符串
+}
+
+message ToolResult {
+  string content = 1;            // 工具返回的原始内容
+}
+
+message SourcesPayload {
+  repeated rag.common.v1.Source sources = 1;
+  // 同时保留 JSON 字符串版本，避免 Python 二次序列化 / 前端二次解析
+  string sources_json = 2;
+}
+
+message Done {
+  bool has_error = 1;            // 与 event_type="error" 区分
+  string full_response = 2;      // done 时填充累积完整回答
+}
+
+service ChatService {
+  // 客户端发起一次 ChatRequest，服务端流式回放 ChatEvent。
+  rpc ChatStream(ChatRequest) returns (stream ChatEvent);
+}

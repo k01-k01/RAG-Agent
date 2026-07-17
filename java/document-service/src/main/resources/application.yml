@@ -1,0 +1,53 @@
+server:
+  port: 8081
+  tomcat:
+    threads:
+      max: 50        # Default is 200, reduce to avoid excessive thread overhead
+      min-spare: 10  # Keep minimum threads ready for burst traffic
+    max-connections: 1000
+    accept-count: 200
+    connection-timeout: 30s
+
+spring:
+  application:
+    name: document-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/rag_kb
+    username: postgres
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+  data:
+    redis:
+      host: localhost
+      port: 6379
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+  # ==================== Nacos 服务发现 ====================
+  # 注册到 Nacos 后，Gateway 可通过 lb://document-service 解析实例。
+  # - 本机直连 Nacos：server-addr=localhost:8848
+  # - 容器化部署：server-addr=nacos:8848
+  # - ip 不填则自动探测本机 IP；容器部署时建议显式注入
+  #   --spring.cloud.nacos.discovery.ip=<container-ip>
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+        namespace: public
+        group: DEFAULT_GROUP
+        # 元数据：方便在 Nacos console 看
+        metadata:
+          version: 1.0.0
+
+app:
+  upload:
+    dir: ./uploads
+
+logging:
+  level:
+    com.rag.document: DEBUG

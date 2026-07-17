@@ -1,0 +1,98 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: chat-service
+  data:
+    redis:
+      host: localhost
+      port: 6379
+  # ==================== JDBC（pgvector L2 缓存查询/写入） ====================
+  # Java 端 L2 改造：chat-service 直接查/写 cache_entries 表（不再走 Python）
+  datasource:
+    url: jdbc:postgresql://localhost:5432/rag_kb
+    username: postgres
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 10000
+  # ==================== Nacos 服务发现 ====================
+  # - 本服务 HTTP 8082 被 Gateway 通过 lb://chat-service 解析
+  # - 自定义 gRPC NameResolver 通过 Nacos 拉 Python gRPC 实例列表
+  # - 本服务 gRPC server :50052 端口作为 metadata 注册，便于 Python 端将来发现
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+        namespace: public
+        group: DEFAULT_GROUP
+        # Nacos 不可用时不阻塞启动（开发期 Nacos 启动慢）
+        fail-fast: false
+        watch:
+          enabled: true
+        metadata:
+          version: 1.0.0
+          grpc-port: '50052'   # Python 端可通过 nacos-sdk-python 读这个字段
+
+# ==================== 协议开关（灰度切换） ====================
+chat:
+  client:
+    # http | grpc —— chat-service 内部调 Python 的通道
+    # http: 走原有 WebClient + Python FastAPI (/api/chat/stream SSE)
+    # grpc: 走 ChatGrpcClient + Python gRPC server (:50051) 的 server-streaming
+    #      （grpc 模式下，channel 由 nacos://python-grpc-server 自定义 NameResolver 提供实例列表）
+    protocol: grpc
+    grpc:
+      # nacos:// 协议由本服务注册的 NacosGrpcNameResolverProvider 解析
+      target: nacos://python-grpc-server
+      deadline-seconds: 600     # 流式聊天可能较慢（LLM 思考/检索）
+
+# ==================== gRPC server（本服务 :50052，接收 Python → Java 回调） ====================
+grpc:
+  server:
+    enabled: true               # 关闭则 chat-service 仅保留 HTTP 端点
+    port: 50052
+
+# ==================== Python 后端配置 ====================
+python:
+  base-url: http://localhost:8000   # HTTP 通道（protocol=http）下使用
+  grpc:
+    # 静态 fallback：当 chat.client.protocol=http 或 Nacos 不可用时使用
+    # grpc 模式 + Nacos 可用时由 nacos://python-grpc-server 解析
+    host: localhost
+    port: 50051
+
+# ==================== Nacos Client（gRPC NameResolver 用） ====================
+# chat-service 内的自定义 gRPC NameResolver 独立构造一个 NamingService 客户端
+# （不依赖 spring-cloud-alibaba 是否暴露 NamingService Bean）
+nacos:
+  client:
+    server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+    namespace: public
+    username: ""
+    password: ""
+
+# ==================== 缓存配置 ====================
+cache:
+  redis:
+    ttl-hours: 24               # L1 (Redis) TTL，沿用现状
+  l2:
+    threshold: 0.95             # L2 (pgvector) cosine 相似度阈值
+
+# ==================== Embedding 配置（BGE-M3 via python-grpc-server） ====================
+# 不再加载本地 ONNX 模型；target 走 nacos:// 协议，由 NacosGrpcNameResolverProvider
+# 拉 python-grpc-server 实例列表（与 ChatGrpcClient 同源，round_robin 负载均衡）。
+rag:
+  embedding:
+    grpc:
+      target: nacos://python-grpc-server
+      deadline-seconds: 10
+
+logging:
+  level:
+    com.rag.chat: DEBUG
+    # 调低 gRPC 内部日志噪音
+    io.grpc: INFO

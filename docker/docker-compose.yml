@@ -1,0 +1,99 @@
+version: '3.8'
+
+# ============================================================
+# 共享基础设施（多项目复用）
+# ============================================================
+# 本 compose 不绑定任何具体项目，仅提供 Nacos / Postgres / Redis
+# 三个共享容器。后续每个项目在自己仓库里维护 docker-compose.override.yml
+# 或直接通过 SQL/API 创建自己的 namespace / database / Redis db。
+#
+# 项目级隔离约定：
+#   - Nacos:    namespace  = 项目名（例：demo1_5、demo2_xxx）
+#   - Postgres: database   = 项目名或 rag_<项目名>（例：rag_demo1_5）
+#   - Redis:    DB index   = 0..15，每个项目固定一个号
+#
+# 新项目接入步骤见 docs/setup-isolation.md。
+# ============================================================
+
+services:
+  # ==================== Nacos 服务注册中心（v2.3.2 standalone + 内嵌 Derby） ====================
+  nacos:
+    image: nacos/nacos-server:v2.3.2
+    container_name: rag-nacos
+    platform: linux/amd64     # Nacos v2.3.2 无 arm64 镜像；M-series Mac 上走 Docker Desktop 的 x86 模拟
+    environment:
+      MODE: standalone                              # 单节点模式，无需 MySQL
+      JVM_XMS: 512m
+      JVM_XMX: 512m
+      JVM_XMN: 256m
+      NACOS_AUTH_ENABLE: false                       # 开发期关闭鉴权（生产必开）
+      # 关闭 nacos-core 启动时的 namespace 列表扫描提示
+      NACOS_SERVER_PORT: 8848
+    ports:
+      - "8848:8848"     # HTTP API + Console（http://localhost:8848/nacos，默认 nacos/nacos）
+      - "9848:9848"     # gRPC client 端口（Java client Nacos 2.x 必开）
+    volumes:
+      - nacos_data:/home/nacos/data                  # 持久化注册表 / 配置（standalone 模式下用内嵌 Derby）
+      - nacos_logs:/home/nacos/logs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8848/nacos/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s                             # nacos 启动慢，给 40s 缓冲
+    networks:
+      rag-network:
+        ipv4_address: 172.28.0.5
+
+  # ==================== PostgreSQL 15 + pgvector ====================
+  # 注意：POSTGRES_DB 仅作为容器内默认登录的“占位”库（postgres），
+  # 真正的项目库由各项目自己手动 CREATE DATABASE + 执行 init.sql，
+  # 不在此处挂载项目级 init.sql，避免容器被某个项目绑定。
+  postgres:
+    image: pgvector/pgvector:pg15
+    container_name: rag-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      rag-network:
+        ipv4_address: 172.28.0.3
+
+  # ==================== Redis ====================
+  redis:
+    image: redis:7-alpine
+    container_name: rag-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - rag-network
+
+networks:
+  rag-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+volumes:
+  postgres_data:
+  redis_data:
+  nacos_data:
+  nacos_logs:

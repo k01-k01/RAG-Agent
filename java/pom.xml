@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!--
+      RAG 知识库 Java 端聚合 POM（demo1_5）。
+      集中管理 Spring Cloud 与 Spring Cloud Alibaba 版本，
+      三个子模块（gateway / chat-service / document-service）通过本 POM 统一版本。
+      本期新增：Spring Cloud Alibaba 2023.0.1.0（Nacos 服务发现）。
+    -->
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.2.5</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.rag</groupId>
+    <artifactId>rag-java-parent</artifactId>
+    <version>1.0.0</version>
+    <packaging>pom</packaging>
+    <name>rag-java-parent</name>
+    <description>RAG Knowledge Base Java Backend (Aggregated POM)</description>
+
+    <modules>
+        <module>gateway</module>
+        <module>chat-service</module>
+        <module>document-service</module>
+    </modules>
+
+    <properties>
+        <java.version>17</java.version>
+        <!-- Spring Cloud 与 Spring Cloud Alibaba 版本对齐（Spring Boot 3.2.5 对应 GA） -->
+        <spring-cloud.version>2023.0.2</spring-cloud.version>
+        <spring-cloud-alibaba.version>2023.0.1.0</spring-cloud-alibaba.version>
+        <!-- ONNX Runtime Java + Extensions（BGE-M3 推理，需 extensions 提供 SentencepieceTokenizer） -->
+        <onnxruntime.version>1.23.2</onnxruntime.version>
+        <!-- 0.13.0 在 Apple Silicon (osx-aarch64) 下缺少 libonnxruntime_extensions4j_jni.dylib，升级到 0.15.0 修复 -->
+        <onnxruntime-extensions.version>0.15.0</onnxruntime-extensions.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- Spring Cloud BOM（gateway 模块已在子 POM 显式 import，这里再放一次以统一全模块版本） -->
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- Spring Cloud Alibaba BOM：引入 nacos-discovery / nacos-config / sentinel 等 -->
+            <dependency>
+                <groupId>com.alibaba.cloud</groupId>
+                <artifactId>spring-cloud-alibaba-dependencies</artifactId>
+                <version>${spring-cloud-alibaba.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- ONNX Runtime Java：BGE-M3 dense embedding 推理（CPU） -->
+            <dependency>
+                <groupId>com.microsoft.onnxruntime</groupId>
+                <artifactId>onnxruntime</artifactId>
+                <version>${onnxruntime.version}</version>
+            </dependency>
+            <!-- ONNX Runtime Extensions：提供 SentencepieceTokenizer 等 contrib op -->
+            <dependency>
+                <groupId>com.microsoft.onnxruntime</groupId>
+                <artifactId>onnxruntime-extensions</artifactId>
+                <version>${onnxruntime-extensions.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-maven-plugin</artifactId>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+</project>

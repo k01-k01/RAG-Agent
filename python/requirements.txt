@@ -1,0 +1,43 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+langchain==0.3.19
+langchain-community==0.3.18
+langchain-text-splitters==0.3.6
+langchain-experimental==0.3.4
+langchain-huggingface==0.1.2
+langgraph==0.4.0
+# langgraph 0.4.0 的元数据只声明 >=0.1.8，可能被 pip 解析成不兼容的 1.x。
+# 1.x prebuilt 会导入仅在 langgraph 1.x 存在的 langgraph._internal。
+langgraph-prebuilt>=0.1.8,<0.2.0
+langchain-openai==0.3.12
+
+
+psycopg2-binary==2.9.10
+pgvector==0.3.6
+redis==5.2.1
+sentence-transformers==3.4.1
+torch==2.5.1
+transformers==4.48.0
+pymupdf==1.25.2
+python-docx==1.1.2
+python-multipart==0.0.20
+beautifulsoup4==4.12.3
+lxml==5.3.0
+asyncpg==0.30.0
+pypdf==5.1.0
+sse-starlette==2.2.1
+httpx==0.28.1
+openai>=1.0.0
+jieba>=0.42.1
+psutil>=5.9.0
+
+# gRPC 通信（Java chat-service ↔ Python）
+grpcio==1.66.2
+grpcio-tools==1.66.2
+protobuf==5.28.2
+
+# Nacos 服务发现（Python 注册到 Nacos 2.x，让 chat-service 的 gRPC NameResolver 能拉到 Python 实例）
+# 代码使用 `from v2.nacos import ...` API（v2.x 风格的命名空间），
+# PyPI 上 2.x 线的最高稳定版是 2.0.11（并没有 2.4.x）；3.x 已发行但 API 命名空间不同，
+# 这里把下界放宽到 >=2.0.0，保证拿到 v2 API 风格的最新版本。
+nacos-sdk-python>=2.0.0,<3.0.0

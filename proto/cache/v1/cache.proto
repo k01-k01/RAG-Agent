@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package rag.cache.v1;
+
+option java_multiple_files = true;
+option java_package = "com.rag.proto.cache.v1";
+option java_outer_classname = "CacheProto";
+
+// 与现有 CacheController.setCache 入参 JSON 对齐
+message SetCacheRequest {
+  string question = 1;
+  string answer = 2;
+  string agent_type = 3;             // "rag" | "chat"，可空
+  string sources = 4;                // 原始 JSON 字符串（可空）
+  string knowledge_base_id = 5;      // 可空
+}
+
+message SetCacheResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+message ClearL1Request {}
+
+message ClearL1Response {
+  bool success = 1;
+  int32 deleted_count = 2;
+  string message = 3;
+}
+
+service CacheService {
+  rpc SetCache(SetCacheRequest) returns (SetCacheResponse);
+  rpc ClearL1(ClearL1Request) returns (ClearL1Response);
+}

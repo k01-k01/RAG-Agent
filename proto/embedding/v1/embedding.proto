@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package rag.embedding.v1;
+
+option java_multiple_files = true;
+option java_package = "com.rag.proto.embedding.v1";
+option java_outer_classname = "EmbeddingProto";
+
+// 文本 → 1024 维向量的服务定义。
+// 由 python-grpc-server 实现（调 Python 端 sentence-transformers 的 BGE-M3）。
+// Java chat-service 不再本地加载 ONNX 模型，只用 gRPC 客户端调用本服务。
+message EmbedRequest {
+  // 一次可批量输入多条文本；保持简单（不切分 batch），上层按需调用即可
+  repeated string texts = 1;
+}
+
+message EmbedResponse {
+  // 拼接后的 float32 数据：
+  //   values[0..dim-1]   = texts[0]
+  //   values[dim..2*dim-1] = texts[1]
+  //   ...
+  // 当前约定 dim=1024（BGE-M3 dense embedding）。变更需要两边同步。
+  repeated float values = 1;
+  int32 dim = 2;
+}
+
+service EmbeddingService {
+  rpc Embed(EmbedRequest) returns (EmbedResponse);
+}

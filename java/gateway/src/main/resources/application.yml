@@ -1,0 +1,142 @@
+server:
+  port: 8080
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/html,text/plain
+    min-response-size: 1024
+
+spring:
+  application:
+    name: gateway
+  cloud:
+    gateway:
+      # discovery.locator: 开启后会自动用 Nacos 注册的服务名作为子路径路由（可选）
+      # 当前仍走手写 routes（更精确控制），但配合 lb:// 已可工作
+      discovery:
+        locator:
+          enabled: false
+      routes:
+        - id: document-service
+          # Nacos lb:// 路由（已修 GatewayRouteWarmup 启动预热，不再 503）
+          uri: lb://document-service
+          predicates:
+            - Path=/api/knowledge-bases/**,/api/documents/**
+          filters:
+            - StripPrefix=1
+            - name: CircuitBreaker
+              args:
+                name: documentServiceCircuitBreaker
+                fallbackUri: forward:/fallback/document
+            - name: Retry
+              args:
+                retries: 3
+                statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+                methods: GET
+                backoff:
+                  firstBackoff: 200ms
+                  maxBackoff: 2s
+                  factor: 2
+        - id: chat-service
+          # Nacos lb:// 路由（已修 GatewayRouteWarmup 启动预热）
+          uri: lb://chat-service
+          predicates:
+            - Path=/api/chat/**
+          filters:
+            - name: DedupeResponseHeader
+              args:
+                name: Access-Control-Allow-Origin Access-Control-Allow-Credentials
+                strategy: RETAIN_FIRST
+            - name: CircuitBreaker
+              args:
+                name: chatServiceCircuitBreaker
+                fallbackUri: forward:/fallback/chat
+            - name: Retry
+              args:
+                retries: 2
+                statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+                methods: GET
+                backoff:
+                  firstBackoff: 200ms
+                  maxBackoff: 2s
+                  factor: 2
+        # Python FastAPI（已注册到 Nacos，服务名 python-grpc-server；走 lb://）
+        - id: python-conversations
+          uri: lb://python-grpc-server
+          predicates:
+            - Path=/api/conversations,/api/conversations/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: pythonServiceCircuitBreaker
+                fallbackUri: forward:/fallback/python
+            - name: Retry
+              args:
+                retries: 2
+                statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+                methods: GET
+                backoff:
+                  firstBackoff: 200ms
+                  maxBackoff: 2s
+                  factor: 2
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: "http://localhost:5173"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: true
+    # ==================== Nacos 服务发现 ====================
+    # Gateway 通过 lb://document-service / lb://chat-service 解析实例。
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+        namespace: public
+        group: DEFAULT_GROUP
+        # Gateway 本身是流量入口，可以不向 Nacos 注册（仅作为消费方）
+        # 但注册后能在 Nacos console 看到网关拓扑，推荐开启
+        register-enabled: true
+        fail-fast: false
+        metadata:
+          version: 1.0.0
+
+# Resilience4j Circuit Breaker configuration
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+        slowCallRateThreshold: 60
+        slowCallDurationThreshold: 5s
+    instances:
+      documentServiceCircuitBreaker:
+        baseConfig: default
+      chatServiceCircuitBreaker:
+        baseConfig: default
+      pythonServiceCircuitBreaker:
+        baseConfig: default
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 10s
+    instances:
+      documentServiceCircuitBreaker:
+        baseConfig: default
+      chatServiceCircuitBreaker:
+        baseConfig: default
+      pythonServiceCircuitBreaker:
+        baseConfig: default
+
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    io.github.resilience4j: DEBUG
+    com.alibaba.cloud.nacos: INFO

@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package rag.conversation.v1;
+
+option java_multiple_files = true;
+option java_package = "com.rag.proto.conversation.v1";
+option java_outer_classname = "ConversationProto";
+
+// 与现有 /api/conversations/save_message 入参对齐
+message SaveMessageRequest {
+  string conversation_id = 1;        // 可空；空字符串表示创建新对话
+  string message = 2;
+  string answer = 3;
+  string agent_type = 4;             // "rag" | "chat"，默认 "chat"
+  string sources = 5;                // 原始 JSON 字符串（可空）
+}
+
+message SaveMessageResponse {
+  bool success = 1;
+  string conversation_id = 2;       // 实际使用的对话 ID（新建时回填）
+}
+
+service ConversationService {
+  rpc SaveMessage(SaveMessageRequest) returns (SaveMessageResponse);
+}

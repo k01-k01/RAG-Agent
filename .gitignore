@@ -1,0 +1,47 @@
+# Environment files
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+.venv/
+
+# Node
+node_modules/
+.pnpm-store/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# IDE and local tooling
+.idea/
+.vscode/
+.run/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Runtime uploads (keep directory placeholders only)
+**/uploads/*
+!**/uploads/.gitkeep
+
+# Build outputs
+dist/
+build/
+*.class
+target/
+
+# gRPC 生成的 Python 代码（运行 python scripts/generate_proto.py 重新生成）
+python/generated/
+
+# Logs
+*.log
+logs/

@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package rag.common.v1;
+
+option java_multiple_files = true;
+option java_package = "com.rag.proto.common.v1";
+option java_outer_classname = "CommonProto";
+
+// 检索来源（与现有 sources JSON 字段对齐）
+message Source {
+  string id = 1;
+  string content = 2;
+  string source = 3;             // 文件名 / 标题
+  double score = 4;               // reranker 分数
+  string knowledge_base_id = 5;
+}
+
+// 通用错误
+message Error {
+  string code = 1;
+  string message = 2;
+}
